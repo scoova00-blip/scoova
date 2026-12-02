@@ -3,7 +3,7 @@
    edit the "EDIT HERE" block below. */
 
 /* ======= EDIT HERE: brand info ======= */
-const ORDER_EMAIL = "scoova00@gmail.com";          // Scoova email that receives the orders, e.g. "orders@scoova.com"
+const ORDER_URL = "/api/order";  // orders go to our own server (api/order.js), which emails them to Scoova
 const LINKS = { tiktok: "https://www.tiktok.com/@scoova_eg", instagram: "https://www.instagram.com/scoova_eg", facebook: "https://www.facebook.com/share/1CUndhLjDY/" };
 const DESIGNS = [
 { id: "cap",     name: "Batta Cap",     note: "The crew duck with his cap and crowns", tag: "", price: 250, was: 300, img: "images/cap.jpg" },
@@ -123,18 +123,20 @@ const miss = [["#name","your name"],["#phone","your phone"],["#addr","your addre
 if (!scooterName()) miss.unshift("your scooter model");
 if (miss.length) { $("#err").textContent = "Please add " + miss.join(", ") + "."; return; }
 if (!/^01[0125][0-9]{8}$/.test($("#phone").value.replace(/\s/g, ""))) { $("#err").textContent = "Please enter a valid Egyptian mobile number (11 digits, starts with 01)."; return; }
-if (!ORDER_EMAIL) { $("#err").textContent = "Online ordering opens soon."; return; }
 const btn = $("#send");
 btn.disabled = true; btn.textContent = "Sending…"; $("#err").textContent = "";
 try {
   const data = orderData();
-  const res = await fetch("https://formsubmit.co/ajax/" + ORDER_EMAIL, {
+  const res = await fetch(ORDER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept": "application/json" },
     body: JSON.stringify(data)
   });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok || String(out.success) === "false") throw new Error(out.message || "failed");
+  if (!res.ok || String(out.success) === "false") {
+    if (/activat/i.test(out.message || "")) throw new Error("activation");
+    throw new Error(out.message || "failed");
+  }
   $("#dName").textContent = data.Name;
   $("#dPhone").textContent = data.Phone;
   $("#done").hidden = false;
@@ -142,7 +144,9 @@ try {
   document.querySelector(".order .note").hidden = true;
   $("#done").scrollIntoView({ behavior: "smooth", block: "center" });
 } catch (e) {
-  $("#err").textContent = "Your order didn't go through. Check your internet and try again.";
+  $("#err").textContent = e.message === "activation"
+    ? "Our order system is being switched on. Please try again in a few minutes."
+    : "Your order didn't go through. Check your internet and try again.";
 } finally {
   btn.disabled = false; btn.textContent = "Place order";
 }
