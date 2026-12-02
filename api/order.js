@@ -1,15 +1,26 @@
 // Scoova order endpoint (Vercel serverless function).
 // The website sends each order here (same domain, works in Egypt),
-// and this server forwards it by email to Scoova through FormSubmit.
+// and this server emails it to Scoova through Resend.
+//
+// Needs one setting in Vercel: Settings > Environment Variables
+//   RESEND_API_KEY = your Resend API key (starts with re_)
 
-const ORDER_EMAIL = "scoova00@gmail.com"; // the email that receives the orders
-const SITE = "https://scoova-eg.vercel.app";
+const ORDER_EMAIL = "scoova00@gmail.com"; // must be the email you signed up to Resend with
+const FROM = "Scoova Orders <onboarding@resend.dev>";
 
 const FIELDS = ["Design", "Quantity", "Scooter", "Name", "Phone", "Area", "Address", "Subtotal", "Shipping", "Total"];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") {
     res.status(405).json({ success: "false", message: "Use POST" });
+    return;
+  }
+
+  const key = process.env.RESEND_API_KEY;
+  if (!key) {
+    res.status(500).json({ success: "false", message: "RESEND_API_KEY is not set in Vercel" });
     return;
   }
 
@@ -27,26 +38,38 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const payload = {
-    _subject: `New Scoova order: ${order.Design} x${order.Quantity} for ${order.Name}`,
-    _template: "table",
-    _captcha: "false",
-    ...order
-  };
+  const rows = FIELDS.map(k =>
+    `<tr><td style="padding:8px 12px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7">${k}</td>` +
+    `<td style="padding:8px 12px;border:1px solid #ddd">${esc(order[k])}</td></tr>`
+  ).join("");
+
+  const html =
+    `<h2 style="font-family:Arial,sans-serif">New Scoova order</h2>` +
+    `<table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:15px">${rows}</table>`;
+
+  const text = FIELDS.map(k => `${k}: ${order[k]}`).join("\n");
 
   try {
-    const r = await fetch("https://formsubmit.co/ajax/" + ORDER_EMAIL, {
+    const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Origin": SITE,
-        "Referer": SITE + "/"
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json"
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({
+        from: FROM,
+        to: [ORDER_EMAIL],
+        subject: `New Scoova order: ${order.Design} x${order.Quantity} for ${order.Name}`,
+        html,
+        text
+      })
     });
     const out = await r.json().catch(() => ({}));
-    res.status(r.ok ? 200 : 502).json(out);
+    if (!r.ok) {
+      res.status(502).json({ success: "false", message: out.message || "Email failed" });
+      return;
+    }
+    res.status(200).json({ success: "true" });
   } catch (e) {
     res.status(502).json({ success: "false", message: "Email service unreachable" });
   }
