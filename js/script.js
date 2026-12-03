@@ -42,14 +42,13 @@ $("#pgrid").innerHTML = DESIGNS.map(d => `
     <h3>${esc(d.name)}</h3>
     <small>${esc(d.note)}</small>
     ${d.price ? `<div class="price">${egp(d.price)}${d.was ? ` <s>${egp(d.was)}</s><em>Save ${egp(d.was - d.price)}</em>` : ""}</div>` : `<div class="price ask">Price on request</div>`}
-    <button class="btn line" type="button" data-pick="${d.id}">Order this design</button>
+    <button class="btn line" type="button" data-add="${d.id}">Add to cart</button>
   </div>
 </article>`).join("");
 
 const opts = SHIPPING.map(s => `<option value="${s.id}">${esc(s.name)} · ${egp(s.fee)}</option>`).join("");
 $("#area").innerHTML = opts;
 $("#area2").innerHTML = opts;
-$("#design").innerHTML = DESIGNS.map(d => `<option value="${d.id}">${esc(d.name)}${d.price ? " · " + egp(d.price) : ""}</option>`).join("");
 $("#rows").innerHTML = SHIPPING.map(s => `<li data-a="${s.id}"><span>${esc(s.name)}</span><b>${egp(s.fee)}</b></li>`).join("");
 
 const icons = {
@@ -66,61 +65,142 @@ const contacts = [
 $("#cgrid").innerHTML = contacts.filter(c => c.href).map(c => `
 <a class="c" ${c.href ? `href="${esc(c.href)}" target="_blank" rel="noopener"` : ""}>${icons[c.k]}<b>${c.label}</b><span>${esc(c.text)}</span></a>`).join("");
 
-$("#brand").innerHTML = Object.keys(SCOOTERS).concat("Other").map(k => `<option>${esc(k)}</option>`).join("");
-function fillModels(){
-const list = SCOOTERS[$("#brand").value] || [];
-$("#msel").innerHTML = list.map(m => `<option>${esc(m)}</option>`).join("") + `<option value="__other">Other model</option>`;
-$("#msel").disabled = !list.length;
-showOther();
+/* ===== One scooter per cover ===== */
+const BRANDS = Object.keys(SCOOTERS).concat("Other");
+const sco = {};   // remembers each cover's scooter: key "design-n" -> { brand, model, typed }
+const units = () => cart.flatMap(i => Array.from({ length: i.q }, (_, n) => ({ id: i.id, key: i.id + "-" + n })));
+function getSco(key){
+if (!sco[key]) sco[key] = { brand: BRANDS[0], model: SCOOTERS[BRANDS[0]][0], typed: "" };
+return sco[key];
 }
-function showOther(){
-const other = $("#brand").value === "Other" || $("#msel").value === "__other";
-$("#otherWrap").hidden = !other;
+function scooterOf(key){
+const v = getSco(key), typed = v.typed.trim();
+if (v.brand === "Other") return typed;
+return v.model === "__other" ? (typed ? v.brand + " " + typed : "") : v.brand + " " + v.model;
 }
-function scooterName(){
-const br = $("#brand").value, m = $("#msel").value, typed = $("#model").value.trim();
-if (br === "Other") return typed;
-return m === "__other" ? (typed ? br + " " + typed : "") : br + " " + m;
+function renderScooters(){
+const list = units();
+if (!list.length) { $("#scooters").innerHTML = ""; return; }
+$("#scooters").innerHTML = `<label>${list.length === 1 ? "Your scooter" : "Scooter for each cover"}</label>` + list.map((u, i) => {
+  const v = getSco(u.key), d = findD(u.id), models = SCOOTERS[v.brand] || [];
+  const other = v.brand === "Other" || v.model === "__other";
+  return `<div class="sc">
+    <p class="sct"><span>${list.length > 1 ? "Cover " + (i + 1) : "Cover"}</span> ${esc(d.name)}</p>
+    <div class="two">
+      <div><label for="b-${u.key}">Brand</label><select id="b-${u.key}" data-k="${u.key}" data-f="brand">${BRANDS.map(b => `<option${b === v.brand ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></div>
+      <div><label for="m-${u.key}">Model</label><select id="m-${u.key}" data-k="${u.key}" data-f="model"${models.length ? "" : " disabled"}>${models.map(m => `<option${m === v.model ? " selected" : ""}>${esc(m)}</option>`).join("")}<option value="__other"${v.model === "__other" ? " selected" : ""}>Other model</option></select></div>
+    </div>
+    <div${other ? "" : " hidden"}><label for="t-${u.key}">Type the scooter model</label><input id="t-${u.key}" data-k="${u.key}" data-f="typed" value="${esc(v.typed)}" placeholder="e.g. Haojue NMAX 200" autocomplete="off"></div>
+  </div>`;
+}).join("");
 }
-fillModels();
+document.addEventListener("change", e => {
+const el = e.target.closest("#scooters [data-k]"); if (!el) return;
+const v = getSco(el.dataset.k);
+if (el.dataset.f === "brand") { v.brand = el.value; v.model = (SCOOTERS[v.brand] || [])[0] || "__other"; renderScooters(); }
+if (el.dataset.f === "model") { v.model = el.value; renderScooters(); }
+$("#err").textContent = "";
+});
+document.addEventListener("input", e => {
+const el = e.target.closest('#scooters [data-f="typed"]'); if (!el) return;
+getSco(el.dataset.k).typed = el.value; $("#err").textContent = "";
+});
 
 const findD = id => DESIGNS.find(d => d.id === id);
 const findS = id => SHIPPING.find(s => s.id === id);
 
+/* ===== Cart ===== */
+let cart = [];
+try { cart = JSON.parse(localStorage.getItem("scoova-cart") || "[]").filter(i => findD(i.id) && i.q > 0); } catch (e) { cart = []; }
+function saveCart(){ try { localStorage.setItem("scoova-cart", JSON.stringify(cart)); } catch (e) {} }
+const pieces = () => cart.reduce((n, i) => n + i.q, 0);
+const subtotal = () => cart.reduce((n, i) => n + (findD(i.id).price || 0) * i.q, 0);
+
+function addItem(id){
+const it = cart.find(i => i.id === id);
+if (it) it.q = Math.min(20, it.q + 1); else cart.push({ id, q: 1 });
+saveCart(); renderCart();
+toast(findD(id).name + " added to cart");
+}
+function setQty(id, q){
+const it = cart.find(i => i.id === id); if (!it) return;
+it.q = Math.max(0, Math.min(20, q));
+if (!it.q) cart = cart.filter(i => i.id !== id);
+saveCart(); renderCart();
+}
+
+function itemsHTML(){
+if (!cart.length) return `<p class="empty">Your cart is empty. <a href="#designs" class="y">Pick a design</a></p>`;
+return cart.map(i => {
+  const d = findD(i.id);
+  return `<div class="ci">
+    <img src="${d.img}" alt="">
+    <div class="cinfo"><b>${esc(d.name)}</b><small>${egp(d.price)} each</small>
+      <div class="qty">
+        <button type="button" data-q="${d.id}" data-d="-1" aria-label="Less ${esc(d.name)}">−</button>
+        <span>${i.q}</span>
+        <button type="button" data-q="${d.id}" data-d="1" aria-label="More ${esc(d.name)}">+</button>
+      </div>
+    </div>
+    <div class="cright"><b>${egp(d.price * i.q)}</b><button type="button" class="rm" data-rm="${d.id}">Remove</button></div>
+  </div>`;
+}).join("");
+}
+
+function renderCart(){
+const html = itemsHTML();
+$("#cartList").innerHTML = html;
+$("#orderCart").innerHTML = html;
+renderScooters();
+const n = pieces();
+$("#badge").textContent = n;
+$("#badge").hidden = !n;
+$("#dSub").textContent = egp(subtotal());
+$("#checkout").classList.toggle("off", !n);
+update();
+}
+
 function update(){
-const d = findD($("#design").value), s = findS($("#area2").value);
-const q = Math.max(1, Math.min(20, parseInt($("#qty").value, 10) || 1));
+const s = findS($("#area2").value);
 document.querySelectorAll("#rows li").forEach(li => li.classList.toggle("on", li.dataset.a === $("#area").value));
-const sub = d.price ? d.price * q : null;
-$("#total").innerHTML = `
-  <div><span>${esc(d.name)} × ${q}</span><span>${sub !== null ? egp(sub) : "Price on request"}</span></div>
+const sub = subtotal(), n = pieces();
+$("#total").innerHTML = n ? `
+  <div><span>${n} ${n === 1 ? "cover" : "covers"}</span><span>${egp(sub)}</span></div>
   <div><span>Shipping to ${esc(s.name)}</span><span>${egp(s.fee)}</span></div>
-  <div class="sum"><span>Total</span><span>${sub !== null ? egp(sub + s.fee) : "+ " + egp(s.fee)}</span></div>`;
-return { d, s, q, sub };
+  <div class="sum"><span>Total</span><span>${egp(sub + s.fee)}</span></div>` : `
+  <div><span>Add a design to see your total</span><span></span></div>`;
+return { s, sub, n };
 }
 
 function orderData(){
-const { d, s, q, sub } = update();
+const { s, sub, n } = update();
 return {
-  _subject: `New Scoova order: ${d.name} x${q} for ${$("#name").value.trim()}`,
-  _template: "table",
-  _captcha: "false",
-  Design: d.name,
-  Quantity: q,
-  Scooter: scooterName(),
+  Items: units().map((u, i) => { const d = findD(u.id); return `${i + 1}. ${d.name} for ${scooterOf(u.key)} (${egp(d.price)})`; }).join("\n"),
+  Pieces: n,
+  Scooter: [...new Set(units().map(u => scooterOf(u.key)))].join(", "),
   Name: $("#name").value.trim(),
   Phone: $("#phone").value.trim(),
   Area: s.name,
   Address: $("#addr").value.trim(),
-  Subtotal: sub !== null ? egp(sub) : "Price on request",
+  Subtotal: egp(sub),
   Shipping: egp(s.fee),
-  Total: sub !== null ? egp(sub + s.fee) : "+ " + egp(s.fee)
+  Total: egp(sub + s.fee)
 };
 }
 
+let tt;
+function toast(msg){
+const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200);
+}
+function openCart(){ $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#shade").hidden = false; }
+function closeCart(){ $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#shade").hidden = true; }
+
 $("#send").addEventListener("click", async () => {
 const miss = [["#name","your name"],["#phone","your phone"],["#addr","your address"]].filter(([s]) => !$(s).value.trim()).map(x => x[1]);
-if (!scooterName()) miss.unshift("your scooter model");
+const noSco = units().map((u, i) => scooterOf(u.key) ? 0 : i + 1).filter(Boolean);
+if (noSco.length) miss.unshift(units().length > 1 ? "the scooter model for cover " + noSco.join(", ") : "your scooter model");
+if (!cart.length) miss.unshift("at least one design to your cart");
 if (miss.length) { $("#err").textContent = "Please add " + miss.join(", ") + "."; return; }
 if (!/^01[0125][0-9]{8}$/.test($("#phone").value.replace(/\s/g, ""))) { $("#err").textContent = "Please enter a valid Egyptian mobile number (11 digits, starts with 01)."; return; }
 const btn = $("#send");
@@ -137,6 +217,7 @@ try {
     if (/activat/i.test(out.message || "")) throw new Error("activation");
     throw new Error(out.message || "failed");
   }
+  cart = []; saveCart(); renderCart();
   $("#dName").textContent = data.Name;
   $("#dPhone").textContent = data.Phone;
   $("#done").hidden = false;
@@ -153,21 +234,32 @@ try {
 });
 
 $("#again").addEventListener("click", () => {
-["#name","#phone","#addr","#model"].forEach(s => { $(s).value = ""; });
-$("#qty").value = 1;
+["#name","#phone","#addr"].forEach(s => { $(s).value = ""; });
+Object.keys(sco).forEach(k => delete sco[k]);
 $("#done").hidden = true; $("#send").hidden = false;
 document.querySelector(".order .note").hidden = false;
 update();
 });
 
-$("#brand").addEventListener("change", () => { fillModels(); update(); });
-$("#msel").addEventListener("change", () => { showOther(); update(); });
 $("#area").addEventListener("change", () => { $("#area2").value = $("#area").value; update(); });
 $("#area2").addEventListener("change", () => { $("#area").value = $("#area2").value; update(); });
-["#design","#qty","#model","#name","#phone","#addr"].forEach(s => $(s).addEventListener("input", () => { $("#err").textContent = ""; update(); }));
-document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
-$("#design").value = b.dataset.pick; update();
-$("#order").scrollIntoView({ behavior: "smooth", block: "start" });
+["#name","#phone","#addr"].forEach(s => $(s).addEventListener("input", () => { $("#err").textContent = ""; update(); }));
+document.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => {
+addItem(b.dataset.add);
+$("#err").textContent = "";
+b.textContent = "Added ✓"; b.classList.add("added");
+setTimeout(() => { b.textContent = "Add to cart"; b.classList.remove("added"); }, 1400);
 }));
+document.addEventListener("click", e => {
+const q = e.target.closest("[data-q]"), r = e.target.closest("[data-rm]");
+if (q) { const it = cart.find(i => i.id === q.dataset.q); if (it) setQty(it.id, it.q + Number(q.dataset.d)); }
+if (r) setQty(r.dataset.rm, 0);
+});
+$("#cartBtn").addEventListener("click", openCart);
+$("#closeCart").addEventListener("click", closeCart);
+$("#keep").addEventListener("click", closeCart);
+$("#shade").addEventListener("click", closeCart);
+$("#checkout").addEventListener("click", closeCart);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCart(); });
 document.querySelectorAll(".links a").forEach(a => a.addEventListener("click", () => { $("#mt").checked = false; }));
-update();
+renderCart();

@@ -8,7 +8,7 @@
 const ORDER_EMAIL = "scoova00@gmail.com"; // must be the email you signed up to Resend with
 const FROM = "Scoova Orders <onboarding@resend.dev>";
 
-const FIELDS = ["Design", "Quantity", "Scooter", "Name", "Phone", "Area", "Address", "Subtotal", "Shipping", "Total"];
+const FIELDS = ["Items", "Pieces", "Scooter", "Name", "Phone", "Area", "Address", "Subtotal", "Shipping", "Total"];
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -31,16 +31,16 @@ module.exports = async (req, res) => {
 
   // keep only the order fields, trimmed and short
   const order = {};
-  for (const k of FIELDS) order[k] = String(body[k] ?? "").trim().slice(0, 500);
+  for (const k of FIELDS) order[k] = String(body[k] ?? "").trim().slice(0, k === "Items" ? 2000 : 500);
 
-  if (!order.Name || !order.Phone || !order.Address || !order.Design) {
+  if (!order.Name || !order.Phone || !order.Address || !order.Items) {
     res.status(400).json({ success: "false", message: "Missing order details" });
     return;
   }
 
   const rows = FIELDS.map(k =>
     `<tr><td style="padding:8px 12px;border:1px solid #ddd;font-weight:bold;background:#f7f7f7">${k}</td>` +
-    `<td style="padding:8px 12px;border:1px solid #ddd">${esc(order[k])}</td></tr>`
+    `<td style="padding:8px 12px;border:1px solid #ddd">${esc(order[k]).replace(/\n/g, "<br>")}</td></tr>`
   ).join("");
 
   const html =
@@ -59,7 +59,7 @@ module.exports = async (req, res) => {
       body: JSON.stringify({
         from: FROM,
         to: [ORDER_EMAIL],
-        subject: `New Scoova order: ${order.Design} x${order.Quantity} for ${order.Name}`,
+        subject: `New Scoova order: ${order.Pieces} ${order.Pieces === "1" ? "cover" : "covers"} for ${order.Name} (${order.Total})`,
         html,
         text
       })

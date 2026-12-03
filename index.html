@@ -23,9 +23,29 @@
       <a href="#order">Order</a>
       <a href="#contact">Contact</a>
     </div>
+    <button class="cartbtn" id="cartBtn" type="button" aria-label="Open cart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>
+      <span class="badge" id="badge" hidden>0</span>
+    </button>
     <a href="#order" class="btn fill">Order now</a>
   </div>
 </nav>
+
+<div class="shade" id="shade" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Your cart" aria-hidden="true">
+  <div class="dhead">
+    <h3>Your cart</h3>
+    <button class="x" id="closeCart" type="button" aria-label="Close cart">&times;</button>
+  </div>
+  <div class="dbody" id="cartList"></div>
+  <div class="dfoot">
+    <div class="dsum"><span>Subtotal</span><b id="dSub">0 EGP</b></div>
+    <p class="note">Shipping is added at checkout.</p>
+    <a href="#order" class="btn fill" id="checkout">Checkout</a>
+    <button class="btn line" id="keep" type="button">Keep shopping</button>
+  </div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <header class="hero band" id="home">
   <div class="wrap hgrid">
@@ -101,18 +121,9 @@
       </div>
       <div class="panel order" id="order">
         <h3>Order now</h3>
-        <div class="two">
-          <div><label for="design">Design</label><select id="design"></select></div>
-          <div><label for="qty">Quantity</label><input id="qty" type="number" min="1" max="20" value="1" inputmode="numeric"></div>
-        </div>
-        <div class="two">
-          <div><label for="brand">Scooter brand</label><select id="brand"></select></div>
-          <div><label for="msel">Model</label><select id="msel"></select></div>
-        </div>
-        <div id="otherWrap" hidden>
-          <label for="model">Type your scooter model</label>
-          <input id="model" placeholder="e.g. Haojue NMAX 200" autocomplete="off">
-        </div>
+        <label>Your cart</label>
+        <div class="ocart" id="orderCart"></div>
+        <div id="scooters"></div>
         <div class="two">
           <div><label for="name">Your name</label><input id="name" autocomplete="name" placeholder="Full name"></div>
           <div><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></div>
